@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" href="images/logo.jpg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reports Analyzer</title>
+
+  <style>
+    /* ===============================
+       Global Layout & Theme
+    =============================== */
+    body {
+      font-family: Arial, sans-serif;
+      background: #f9fafb;
+      color: #111827;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-top: 15vh;
+      transition: all 0.3s ease;
+    }
+
+    body.dark {
+      background: #0f172a;
+      color: #f1f5f9;
+    }
+
+    /* ===============================
+       File Info Display
+    =============================== */
+    #fileInfo {
+      display: none;
+      margin-bottom: 20px;
+      font-size: 18px;
+    }
+
+    /* ===============================
+       Chat Bar
+    =============================== */
+    .chat-bar {
+      margin-bottom: 15px;
+      display: flex;
+      align-items: center;
+      width: 50%;
+      min-width: 300px;
+      background: #ffffff;
+      border-radius: 40px;
+      padding: 10px 15px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+      transition: all 0.3s ease;
+    }
+
+    body.dark .chat-bar {
+      background: #1e293b;
+    }
+
+    .chat-bar input[type="text"] {
+      flex: 1;
+      border: none;
+      outline: none;
+      font-size: 16px;
+      padding: 10px 15px;
+      border-radius: 40px;
+      background: transparent;
+      color: inherit;
+      margin: 0 10px;
+    }
+
+    /* ===============================
+       Icon Buttons
+    =============================== */
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: none;
+      background: #2563eb;
+      color: white;
+      font-size: 24px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.3s ease;
+    }
+
+    body.dark .icon-btn {
+      background: #60a5fa;
+    }
+
+    .icon-btn:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+
+    .icon-btn input[type="file"] {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    /* ===============================
+       Output Boxes
+    =============================== */
+    .answer,
+    .insights {
+      width: 50%;
+      min-width: 300px;
+      margin: 10px 0;
+      padding: 15px;
+      border-radius: 12px;
+      background: #f1f1f1;
+      color: inherit;
+      text-align: left;
+      font-size: 16px;
+      line-height: 1.6;
+      min-height: 50px;
+      transition: all 0.3s ease;
+      white-space: pre-line;
+      margin-bottom: 15px;
+    }
+
+    body.dark .answer,
+    body.dark .insights {
+      background: #1e293b;
+    }
+
+    .answer br,
+    .insights br {
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    /* ===============================
+       Theme Toggle Button
+    =============================== */
+    #themeToggle {
+      position: fixed;
+      top: 15px;
+      right: 15px;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: white;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    body.dark #themeToggle {
+      background: #60a5fa;
+    }
+  </style>
+</head>
+
+<body>
+  <button id="themeToggle">Light/Dark</button>
+
+  <div id="fileInfo"><span id="fileIcon"></span> <span id="fileName"></span></div>
+
+  <div class="chat-bar">
+    <button class="icon-btn" id="uploadBtn">+
+      <input type="file" id="fileInput" accept=".csv" />
+    </button>
+    <input type="text" id="queryInput" placeholder="Ask your question..." disabled />
+    <button class="icon-btn" id="askBtn" disabled>&#8593;</button>
+  </div>
+
+  <div class="answer" id="answer"><center>Upload a file to start...</center></div>
+  <div class="insights" id="insights" style="display:none;">Fetching insights...</div>
+
+  <script>
+    // ============================================
+    // Frontend Chat Logic for Expense Analyzer
+    // ============================================
+
+    const fileInput = document.getElementById("fileInput");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const queryInput = document.getElementById("queryInput");
+    const askBtn = document.getElementById("askBtn");
+    const answerDiv = document.getElementById("answer");
+    const insightsDiv = document.getElementById("insights");
+    const fileInfoDiv = document.getElementById("fileInfo");
+    const fileIcon = document.getElementById("fileIcon");
+    const fileNameSpan = document.getElementById("fileName");
+    const themeToggle = document.getElementById("themeToggle");
+
+    let uploadId = null;
+    let fileUploaded = false;
+
+    // 🌗 Theme Toggle
+    themeToggle.addEventListener("click", () => {
+      document.body.classList.toggle("dark");
+    });
+
+    // Enable ask button only when input filled and file uploaded
+    queryInput.addEventListener("input", () => {
+      askBtn.disabled = !(queryInput.value.trim().length > 0 && fileUploaded);
+    });
+
+    // 📤 Upload CSV
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      uploadBtn.disabled = true;
+      fileInput.disabled = true;
+      answerDiv.textContent = "Uploading file...";
+      answerDiv.style.textAlign = "center";
+      queryInput.value = "";
+      askBtn.disabled = true;
+
+      const formData = new FormData();
+      formData.append("file", file);
+
+      try {
+        const response = await fetch("http://127.0.0.1:8000/upload", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await response.json();
+
+        if (data.upload_id) {
+          uploadId = data.upload_id;
+          fileUploaded = true;
+
+          uploadBtn.disabled = true;
+          fileInput.disabled = true;
+          queryInput.disabled = false;
+
+          answerDiv.textContent = "File uploaded! Ask your question.";
+          answerDiv.style.textAlign = "center";
+
+          fileInfoDiv.style.display = "flex";
+          fileNameSpan.textContent = file.name;
+          fileIcon.textContent = file.name.endsWith(".csv") ? "📄" : "🗎";
+
+          insightsDiv.style.display = "block";
+          pollInsights();
+        } else {
+          answerDiv.textContent = "Error uploading file.";
+          uploadBtn.disabled = false;
+          fileInput.disabled = false;
+        }
+      } catch (err) {
+        answerDiv.textContent = "Error connecting to backend.";
+        uploadBtn.disabled = false;
+        fileInput.disabled = false;
+      }
+    });
+
+    // 📊 Poll Insights
+    async function pollInsights() {
+      if (!uploadId) return;
+
+      try {
+        const resp = await fetch(`http://127.0.0.1:8000/insights/${uploadId}`);
+        const data = await resp.json();
+
+        if (data.status === "ready" && data.insights) {
+          insightsDiv.innerHTML = `
+            <div style="text-align:center; font-weight:bold; font-size:16px;">📊 Insights</div>
+            <div style="text-align:left;">${data.insights.map(ins => `• ${ins}`).join("<br>")}</div>
+          `;
+        } else {
+          insightsDiv.textContent = "Generating insights...";
+          insightsDiv.style.textAlign = "center";
+          setTimeout(pollInsights, 2000);
+        }
+      } catch (err) {
+        insightsDiv.textContent = "Error fetching insights.";
+        insightsDiv.style.textAlign = "center";
+      }
+    }
+
+    // 💬 Send Query
+    async function sendQuery() {
+      const query = queryInput.value.trim();
+      if (!query || !fileUploaded) return;
+
+      queryInput.disabled = true;
+      askBtn.disabled = true;
+
+      uploadBtn.disabled = true;
+      fileInput.disabled = true;
+
+      answerDiv.textContent = "Processing...";
+      answerDiv.style.textAlign = "center";
+
+      try {
+        const formData = new FormData();
+        formData.append("query", query);
+
+        const resp = await fetch(`http://127.0.0.1:8000/query/${uploadId}`, {
+          method: "POST",
+          body: formData,
+        });
+
+        const data = await resp.json();
+        const answer = data.answer || "No answer.";
+
+        answerDiv.innerHTML = `
+          <div>
+            <div style="text-align:center; font-weight:bold; font-size:16px;">💬 Q / A</div>
+            <div style="text-align:left; margin-top:6px; line-height:1.6;">
+              <strong>Q:</strong> ${query}<br>
+              <strong>A:</strong> ${answer}
+            </div>
+          </div>
+        `;
+      } catch (err) {
+        answerDiv.textContent = "Error fetching answer.";
+        answerDiv.style.textAlign = "center";
+      } finally {
+        queryInput.disabled = false;
+        askBtn.disabled = false;
+        queryInput.value = "";
+        queryInput.focus();
+      }
+    }
+
+    askBtn.addEventListener("click", sendQuery);
+    queryInput.addEventListener("keypress", (e) => {
+      if (e.key === "Enter" && !askBtn.disabled) sendQuery();
+    });
+  </script>
+</body>
+</html>
